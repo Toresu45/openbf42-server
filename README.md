@@ -7,9 +7,34 @@ OpenBF42 is building a Linux-first dedicated server for Battlefield 1942. Today 
 | `base` | Starts the operator’s installed Linux dedicated server. That process owns the game socket, original mods, admission, simulation and map rotation. |
 | `bf42radiod` | Optional BF42Radio v9 service for players with a compatible radio client. Runs independently of either engine and can be restarted during a game. |
 | `round` | Opens original archives, resolves the selected mod and its dependencies, runs the Conquest setup scripts with the dedicated-server role, and prints opening tickets and control-point count. Exits after setup. |
+| `input-host` | Runs the native 30 Hz player-input loop for local transport testing. Each peer has an independent input queue. |
+| `mod-digest` | Computes the selected v1 package’s script fingerprint without evaluating JavaScript. |
 | `mod` | Loads the selected v1 manifest in JavaScriptCore. Lists exported gameplay hooks, fingerprints the ordered scripts and can invoke a hook with supplied event fields. Exits after the check. |
 
 **Multiplayer status.** Base gameplay currently requires the original server executable. The native build has no playable network match yet. Running an enhanced round will require authoritative simulation, a negotiated client connection, replicated state, correction and a matching OpenBF42 client. A legacy client can play base games using the matching original game data or classic mod.
+
+## Anti-cheat design and release criteria
+
+The native server owns game time and gameplay outcomes. A player submits controls for the actor bound to their connection. The server must resolve movement, equipment, targeting, damage, captures and score from its own world state. A public enhanced-mode release requires enforcement in the live join and simulation paths and compatibility testing under loss and reconnection. The current implementation covers the input queue and operator approval of server-side mod scripts.
+
+| Boundary | Current implementation | Required for playable enhanced multiplayer |
+| --- | --- | --- |
+| Input and time | A server tick consumes at most one action per connection. Duplicate and late samples have no additional effect. A missing sample produces neutral controls. | Bind the queue to an admitted player and the current map/life. Feed its controls into authoritative actors. Test delayed, reordered and lost traffic with actual clients. |
+| Mod identity | A launch can require a trusted SHA-256 digest before evaluating any script. | Negotiate the required mod, API, content and state schema before deployment. A client-reported hash can identify a compatibility mismatch. Gameplay decisions still require server verification. |
+| Gameplay and visibility | The native build reads map rules and authored mod hooks. | Recompute interaction eligibility, cooldowns, line of sight and resulting state in the server simulation. Limit replication of non-visible information where game rules permit. |
+| Evidence and enforcement | The local input host counts discarded and consumed inputs per temporary session. | Record server tick, rule, decision and relevant world state for review. Reject impossible actions immediately. Distinguish network jitter and build mismatches from evidence of cheating before imposing player sanctions. |
+
+Base mode runs the supplied legacy engine. Its own content-check policy governs stock clients. The v1.61 distribution documents `game.serverContentCheck` values 0 (allow all), 1 (default content) and 2 (operator-approved CRCs) in its content-check readme. Validate a chosen policy against the intended client builds and classic mods. The native input and script checks currently operate outside that process.
+
+## Native input host
+
+Run `bin/openbf42-server input-host` for local integration work. It binds an ephemeral TCP port on IPv4 loopback and prints `input_port=PORT`. Each local connection represents one test player with its own sequence window starting at zero. This development transport carries the original action-manager bodies. The production game's UDP join protocol, authentication, world replication and player simulation remain separate work.
+
+A body contains the 4-bit count, followed for a nonempty block by the original signed 32-bit first sequence and up to three samples. Each sample carries six 12-bit axes and a 32-bit button word. The local stream pads the end of each body to a byte boundary. The shared native decoder also accepts an unaligned manager inside a bitstream and preserves the following bits. Only a successfully decoded block changes the player's queue. The first accepted copy of a given sequence wins. The client sends overlapping samples during startup and regular play.
+
+The host advances on a monotonic 30 Hz clock. Eight pending sequence slots per peer allow for jitter and reordering. During a gap the server releases controls. Following an outage, elapsed neutral ticks can retire missing sequence numbers. An input burst cannot accelerate the player. On a timing stall the host drops missed scheduling deadlines. These are native scheduling choices; their gameplay tolerances still need real-client playtests.
+
+A connected tester receives `action TICK SEQUENCE AXIS0 ... AXIS5 BUTTONS` for each consumed action and `neutral TICK` on transition to neutral. The axes use the original server conversion in hundredths. Replies describe only that connection. Disconnecting discards its pending input. Up to 32 local peers are serviced with bounded per-tick reads and bounded output buffers. On disconnect, stderr records aggregate input counts and a reason, without recording player controls. No player penalties are assigned by this test host.
 
 ## Run a legacy instance
 
@@ -50,6 +75,13 @@ bin/openbf42-server mod /srv/openbf42/neo/mods/DC_Neo weaponLock \
 Base round inspection skips the JavaScript manifest. The opt-in check reads only the selected mod’s manifest, uses one bounded JavaScriptCore context per module and preserves declaration order. Art and music can stay on the client. The hook command accepts repeated `--string KEY VALUE` and `--number KEY VALUE` arguments. Its output shows the commands a mod returns for that event. Feeding those commands into a networked world is a separate milestone.
 
 The script fingerprint uses SHA-256 over the ASCII prefix `openbf42-api 1\n` (ending in a newline), followed by each module’s filename and exact evaluated file bytes in manifest order. Each field starts with a four-byte big-endian length. V1 modules can combine gameplay and UI, so the fingerprint includes every declared module. A future join also needs the selected mod identity, simulation schema and game content checks.
+
+For an approved mod revision, obtain the expected digest from the reviewed release or operator configuration. `mod-digest` can fingerprint a trusted checkout during release preparation. On the host, pass that previously approved value to `round` or `mod`. Both commands hash the complete ordered script set, then evaluate the same in-memory bytes only after a match.
+
+```sh
+bin/openbf42-server mod-digest /srv/reviewed/DC_Neo
+bin/openbf42-server round /srv/openbf42/neo DC_Neo Wake --extensions --require-digest "$APPROVED_SCRIPT_SHA256"
+```
 
 Local data checks loaded Wake and Stalingrad with five control points and 100 tickets per team using the loader’s default capacity of 16. Cassino (Road to Rome) initialized six control points and 50 Axis / 80 Allied tickets. Eagle’s Nest (Secret Weapons) initialized six control points and 100 tickets per team. DC Neo 0.8 returned a three-second lock rule from its existing gameplay script. Both the Desert Combat and Neo Wake inspections reported CON expression diagnostics on lines 1 and 36 of the selected control-point script. Matching initial totals alone cannot establish full mod parity.
 

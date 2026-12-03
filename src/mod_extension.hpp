@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -18,7 +19,9 @@ struct ModExtensionEvent {
 class ModExtensionRuntime {
 public:
     // Load only the mod explicitly selected by the operator.
-    static std::unique_ptr<ModExtensionRuntime> load(const std::filesystem::path& selectedMod);
+    static std::unique_ptr<ModExtensionRuntime> load(const std::filesystem::path& selectedMod,
+        const std::optional<std::string>& approvedDigest = std::nullopt);
+    static std::string inspectDigest(const std::filesystem::path& selectedMod);
     ~ModExtensionRuntime();
     const std::string& scriptDigest() const;
     bool handles(const std::string& hook) const;

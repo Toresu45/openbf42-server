@@ -2,7 +2,7 @@ PREFIX ?= /usr/local
 CPPFLAGS += -Isrc -Ivendor/minilzo
 CXXFLAGS ?= -O2
 CFLAGS ?= -O2
-CORE := ai_startup conquest game_mods mod_extension rfa vfs main
+CORE := ai_startup conquest game_mods mod_extension rfa vfs network_bitstream player_input input_host main
 OBJECTS := $(addprefix build/,$(addsuffix .o,$(CORE)))
 
 ifeq ($(shell uname -s),Darwin)
@@ -12,7 +12,7 @@ JSC_CFLAGS = $(shell pkg-config --cflags javascriptcoregtk-4.1)
 JSC_LIBS = $(shell pkg-config --libs javascriptcoregtk-4.1 libcrypto)
 endif
 
-.PHONY: all radio test install
+.PHONY: all radio test test-input-sanitized install
 all: build/openbf42-headless radio
 radio: build/bf42radiod
 
@@ -31,7 +31,17 @@ build/openbf42-headless: $(OBJECTS) build/minilzo.o
 build/bf42radiod: vendor/BF42Radio/daemon/bfradiod.c vendor/BF42Radio/src/protocol.h | build
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(LDFLAGS) -std=c99 $< -o $@
 
-test: all
+build/test-player-input: tests/player_input.cpp build/player_input.o build/network_bitstream.o
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++17 $(LDFLAGS) $^ -o $@
+
+build/test-player-input-sanitized: tests/player_input.cpp src/player_input.cpp src/network_bitstream.cpp src/player_input.hpp src/network_bitstream.hpp src/network_read_error.hpp | build
+	$(CXX) $(CPPFLAGS) -std=c++17 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all $(filter %.cpp,$^) -o $@
+
+test-input-sanitized: build/test-player-input-sanitized
+	build/test-player-input-sanitized
+
+test: all build/test-player-input
+	build/test-player-input
 	python3 -m unittest discover -s tests -v
 
 install: all

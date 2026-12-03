@@ -70,6 +70,20 @@ class Host(unittest.TestCase):
             digests.append(digest.digest())
         self.assertNotEqual(*digests)
 
+    def test_operator_approval_precedes_all_script_evaluation(self):
+        approved = run("mod-digest", self.mod).stdout.strip()
+        match = run("mod", self.mod, "--require-digest", approved.upper(), "vehicleStep", "--number", "vx", "2")
+        self.assertIn('command="accelerateAt"', match.stdout)
+        (self.ext / "rules.js").write_text('throw "fixture evaluated"')
+        actual = run("mod-digest", self.mod).stdout.strip()
+        self.assertNotEqual(actual, approved)
+        mismatch = run("mod", self.mod, "--require-digest", approved, check=False)
+        self.assertNotEqual(mismatch.returncode, 0)
+        self.assertIn("differs from operator approval", mismatch.stderr)
+        self.assertNotIn("fixture evaluated", mismatch.stderr)
+        approved_error = run("mod", self.mod, "--require-digest", actual, check=False)
+        self.assertIn("fixture evaluated", approved_error.stderr)
+
     def test_base_round_skips_installed_manifest(self):
         write_rfa(self.mod / "Archives/bf1942/game.rfa", {"bf1942/game/init.con": "rem test\n"})
         prefix = "bf1942/levels/testmap/"
@@ -80,6 +94,11 @@ class Host(unittest.TestCase):
         })
         args = ("round", self.root, "example", "TestMap")
         self.assertIn("mod_api=1", run(*args, "--extensions").stdout)
+        approval = run("mod-digest", self.mod).stdout.strip()
+        self.assertIn("mod_api=1", run(*args, "--extensions", "--require-digest", approval).stdout)
+        rejected = run(*args, "--extensions", "--require-digest", "0" * 64, check=False)
+        self.assertNotEqual(rejected.returncode, 0)
+        self.assertIn("differs from operator approval", rejected.stderr)
         (self.ext / "manifest").write_text("openbf42-api 99\n")
         base = run(*args)
         self.assertIn("axis_tickets=43\nallied_tickets=67\nmod_api=off", base.stdout)

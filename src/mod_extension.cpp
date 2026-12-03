@@ -126,12 +126,9 @@ struct Module {
     std::map<std::string,JSObjectRef> functions;
     bool active=true;
     ~Module(){for(auto& pair:functions)JSValueUnprotect(ctx,pair.second);JSGlobalContextRelease(ctx);JSContextGroupRelease(group);}
-    void load(const fs::path& file,std::string& identity){
-        name=file.filename().string();
+    void load(const std::string& filename,const std::string& bytes){
+        name=filename;
         JSContextGroupSetExecutionTimeLimit(group,0.05,nullptr,nullptr);
-        const auto bytes=readBounded(file,128*1024);
-        appendField(identity,name);
-        appendField(identity,bytes);
         JsString source(bytes),url(name);
         JSValueRef exception=nullptr;
         auto exports=JSEvaluateScript(ctx,source.value,nullptr,url.value,1,&exception);check(ctx,exception);
@@ -206,13 +203,19 @@ struct ModExtensionRuntime::Impl {
 };
 ModExtensionRuntime::ModExtensionRuntime():impl_(std::make_unique<Impl>()){}
 ModExtensionRuntime::~ModExtensionRuntime()=default;
-std::unique_ptr<ModExtensionRuntime> ModExtensionRuntime::load(const fs::path& mod){
+namespace {
+struct ScriptPackage {
+    std::vector<std::pair<std::string,std::string>> modules;
+    std::string digest;
+};
+
+std::optional<ScriptPackage> readPackage(const fs::path& mod){
     const auto directory=mod/"openbf42",manifest=directory/"manifest";
     if(!fs::exists(fs::symlink_status(manifest)))return {};
     if(!fs::is_directory(fs::symlink_status(directory)))throw std::runtime_error("extension directory must be local: "+directory.string());
     std::istringstream input(readBounded(manifest,4096));std::string line;
     std::set<std::string> filenames,imageHandles;
-    auto result=std::unique_ptr<ModExtensionRuntime>(new ModExtensionRuntime);
+    ScriptPackage package;
     std::string identity="openbf42-api 1\n";
     size_t number=0;bool version=false,playlistDeclared=false;
     while(std::getline(input,line)){
@@ -251,13 +254,40 @@ std::unique_ptr<ModExtensionRuntime> ModExtensionRuntime::load(const fs::path& m
         }
         if(key!="module"||!safeFilename(value)||!filenames.insert(value).second||filenames.size()>maxModules)
             throw std::runtime_error("invalid module declaration in "+manifest.string()+" line "+std::to_string(number));
-        auto module=std::make_unique<Module>();
-        try{module->load(directory/value,identity);}
-        catch(const std::exception& problem){throw std::runtime_error((directory/value).string()+": "+problem.what());}
-        result->impl_->modules.push_back(std::move(module));
+        auto bytes=readBounded(directory/value,128*1024);
+        appendField(identity,value);
+        appendField(identity,bytes);
+        package.modules.emplace_back(value,std::move(bytes));
     }
     if(!version||filenames.empty())throw std::runtime_error("empty extension manifest: "+manifest.string());
-    result->impl_->digest=sha256(identity);
+    package.digest=sha256(identity);
+    return package;
+}
+}
+
+std::string ModExtensionRuntime::inspectDigest(const fs::path& mod) {
+    auto package=readPackage(mod);
+    if(!package)throw std::runtime_error("Missing openbf42/manifest in "+mod.string());
+    return package->digest;
+}
+
+std::unique_ptr<ModExtensionRuntime> ModExtensionRuntime::load(
+    const fs::path& mod,const std::optional<std::string>& approvedDigest) {
+    auto package=readPackage(mod);
+    if(!package){
+        if(approvedDigest)throw std::runtime_error("Approved mod scripts missing in "+mod.string());
+        return {};
+    }
+    if(approvedDigest && *approvedDigest!=package->digest)
+        throw std::runtime_error("Mod script digest differs from operator approval (actual "+package->digest+")");
+    auto result=std::unique_ptr<ModExtensionRuntime>(new ModExtensionRuntime);
+    result->impl_->digest=package->digest;
+    for(const auto& [name,bytes]:package->modules){
+        auto module=std::make_unique<Module>();
+        try{module->load(name,bytes);}
+        catch(const std::exception& problem){throw std::runtime_error((mod/"openbf42"/name).string()+": "+problem.what());}
+        result->impl_->modules.push_back(std::move(module));
+    }
     return result;
 }
 const std::string& ModExtensionRuntime::scriptDigest() const { return impl_->digest; }

@@ -13,7 +13,7 @@ case ${1:-} in
         shift
         exec ./bf1942_lnxded.static "$@"
         ;;
-    round|mod)
+    round|mod|mod-digest|input-host)
         bindir=$(dirname -- "$0")
         if [ -x "$bindir/openbf42-headless" ]; then
             exec "$bindir/openbf42-headless" "$@"
@@ -24,8 +24,10 @@ case ${1:-} in
         cat >&2 <<'HELP'
 Usage:
   openbf42-server base INSTALL_DIR [dedicated-server arguments...]
-  openbf42-server round DATA_DIR MOD MAP [--extensions]
-  openbf42-server mod MOD_DIR [HOOK [--string KEY VALUE | --number KEY VALUE]...]
+  openbf42-server round DATA_DIR MOD MAP [--extensions [--require-digest SHA256]]
+  openbf42-server mod MOD_DIR [--require-digest SHA256] [HOOK [--string KEY VALUE | --number KEY VALUE]...]
+  openbf42-server mod-digest MOD_DIR
+  openbf42-server input-host
 HELP
         case ${1:-} in -h|--help) exit 0;; *) exit 2;; esac
         ;;
