@@ -1,0 +1,18 @@
+[Unit]
+Description=BF42Radio relay on UDP %i
+After=network.target
+
+[Service]
+DynamicUser=yes
+ExecStart=/usr/local/bin/bf42radiod %i
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+RestrictAddressFamilies=AF_INET
+MemoryDenyWriteExecute=yes
+
+[Install]
+WantedBy=multi-user.target

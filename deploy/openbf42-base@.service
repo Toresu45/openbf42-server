@@ -1,0 +1,18 @@
+[Unit]
+Description=OpenBF42 legacy dedicated server (%i)
+After=network.target
+
+[Service]
+User=openbf42
+WorkingDirectory=/srv/openbf42/%i
+ExecStart=/usr/local/bin/openbf42-server base /srv/openbf42/%i
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/openbf42/%i
+
+[Install]
+WantedBy=multi-user.target

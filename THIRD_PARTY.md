@@ -1,0 +1,5 @@
+# Source revisions
+
+- The map reader, mod activation, CON execution, Conquest state and JavaScript runtime come from the [published OpenBF42 client at 308f7a38](https://github.com/Toresu45/openbf42-client/tree/308f7a38add0ff48b824473c9fccac21091e1cdd/src) under GPL-3.0-or-later. The server uses a portable position type, locale handling and input-channel lookup. It skips presentation media and adds an ordered script digest to the headless runtime. The bounds-checked archive reader was informed by [librfa](https://github.com/c0d3m4nc3r/librfa/tree/f35fd8e289869b9a4b1780d10f7955d7344d1cfc).
+- The client supplies the four miniLZO files under `vendor/minilzo`. Copyright 1996–2015 Markus Franz Xaver Johannes Oberhumer, GPL-2.0-or-later. Each file retains its original notices.
+- The C relay and v9 protocol header come from [LuccaWulf’s BF42Radio at b94750a4](https://github.com/luccawulf/BF42Radio/tree/b94750a4049c7e7b7a750d3adbc95d2c4a6502fc). The POSIX build adds an optional IPv4 bind address. See the [upstream MIT license](vendor/BF42Radio/LICENSE). The project packages only the server-side radio components.

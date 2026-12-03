@@ -1,0 +1,95 @@
+# openbf42-server
+
+OpenBF42 is building a Linux-first dedicated server for Battlefield 1942. Today an operator can run a legacy instance with its original engine, run LuccaWulf’s BF42Radio relay alongside it, and build a native headless tool that reads original maps and executes OpenBF42 mod API v1 scripts.
+
+| Entry point | Current behavior |
+| --- | --- |
+| `base` | Starts the operator’s installed Linux dedicated server. That process owns the game socket, original mods, admission, simulation and map rotation. |
+| `bf42radiod` | Optional BF42Radio v9 service for players with a compatible radio client. Runs independently of either engine and can be restarted during a game. |
+| `round` | Opens original archives, resolves the selected mod and its dependencies, runs the Conquest setup scripts with the dedicated-server role, and prints opening tickets and control-point count. Exits after setup. |
+| `mod` | Loads the selected v1 manifest in JavaScriptCore. Lists exported gameplay hooks, fingerprints the ordered scripts and can invoke a hook with supplied event fields. Exits after the check. |
+
+**Multiplayer status.** Base gameplay currently requires the original server executable. The native build has no playable network match yet. Running an enhanced round will require authoritative simulation, a negotiated client connection, replicated state, correction and a matching OpenBF42 client. A legacy client can play base games using the matching original game data or classic mod.
+
+## Run a legacy instance
+
+On an x86 Linux host that supports 32-bit x86 executables, give the launcher an existing BF1942 Linux server installation containing `bf1942_lnxded.static`. Supply the original mods, server settings and map list in that installation. The checkout launcher works directly.
+
+```sh
+bin/openbf42-server base /srv/openbf42/wake
+```
+
+The launcher changes into the instance directory and replaces itself with the dedicated process. Arguments after the directory pass to the executable verbatim. Configure the classic game and mod per map using the original server’s `mods/bf1942/settings/maplist.con`. Each legacy client needs the content expected by that map. See the installed distribution’s Linux readme for engine-specific settings.
+
+## Build the native tools
+
+On Ubuntu 24.04 install the compiler, make, pkg-config, OpenSSL development files and JavaScriptCore. Python 3 runs the checks. macOS builds use Apple’s JavaScriptCore framework and CommonCrypto.
+
+```sh
+sudo apt-get install build-essential pkg-config libssl-dev libjavascriptcoregtk-4.1-dev python3
+make -j4
+make test
+sudo make install
+```
+
+The tools install under `/usr/local/bin` by default. For packaging use `DESTDIR` and `PREFIX`. To build just the radio service, run `make radio` with a C compiler. Game files and music come from the operator and players.
+
+## Check original content and mod scripts
+
+Pass the directory containing `Mods` (or `mods`), the selected mod directory name and a map name. On a dedicated installation the data root is usually the install directory itself. On a client install it may be named `Data`.
+
+```sh
+bin/openbf42-server round /srv/openbf42/wake bf1942 Wake
+bin/openbf42-server round /srv/openbf42/neo DC_Neo Wake --extensions
+bin/openbf42-server mod /srv/openbf42/neo/mods/DC_Neo weaponLock \
+    --string projectile stingermissile --string station hand
+```
+
+Base round inspection skips the JavaScript manifest. The opt-in check reads only the selected mod’s manifest, uses one bounded JavaScriptCore context per module and preserves declaration order. Art and music can stay on the client. The hook command accepts repeated `--string KEY VALUE` and `--number KEY VALUE` arguments. Its output shows the commands a mod returns for that event. Feeding those commands into a networked world is a separate milestone.
+
+The script fingerprint uses SHA-256 over the ASCII prefix `openbf42-api 1\n` (ending in a newline), followed by each module’s filename and exact evaluated file bytes in manifest order. Each field starts with a four-byte big-endian length. V1 modules can combine gameplay and UI, so the fingerprint includes every declared module. A future join also needs the selected mod identity, simulation schema and game content checks.
+
+Local data checks loaded Wake and Stalingrad with five control points and 100 tickets per team using the loader’s default capacity of 16. DC Neo 0.8 returned a three-second lock rule from its existing gameplay script. Both the Desert Combat and Neo Wake inspections reported CON expression diagnostics on lines 1 and 36 of the selected control-point script. Matching initial totals alone cannot establish full mod parity.
+
+## BF42Radio
+
+Install the relay binary built by `make radio` on the game host. For a stock game port of 14567, use UDP 16509. For custom ports use the game port plus 1942, including the publicly mapped ports behind NAT. Start the relay explicitly when wanted.
+
+```sh
+build/bf42radiod 16509
+```
+
+Clients with the BF42Radio DLL discover this endpoint automatically. Unmodified clients can continue to play the same match. OpenBF42’s native client will need its own v9 adapter for shared music and voice. Existing local vehicle playlists provide a different feature.
+
+Keep microphone capture, Opus encoding and decoding, playback and positional mixing on the players’ machines. The relay handles room and proximity filtering. Listeners with the song play their local copy using a track identifier and playback position. Cache misses can also generate Opus traffic and background file transfers. Colocation can shorten the path compared with a remote fallback relay. A separate process keeps this work outside the game tick. No comparative performance benchmark has been run. For a deployment decision, measure p95/p99 game tick time, radio delay and UDP egress with radio off, with cached music, and with voice and cold-cache downloads at the intended player count. [LuccaWulf’s BF42Radio](https://github.com/luccawulf/BF42Radio)
+
+## Linux operation
+
+The example systemd units assume the default install prefix. For the base unit, provision a non-root `openbf42` user and a writable instance directory such as `/srv/openbf42/wake`. For multiple instances assign distinct game, query and relay ports. Install the unit files and enable the services for that instance.
+
+```sh
+sudo install -m 0644 deploy/*.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now openbf42-base@wake
+sudo systemctl enable --now openbf42-radio@16509
+journalctl -u openbf42-base@wake -u openbf42-radio@16509 -f
+```
+
+The units restart failed processes independently. Use `-b ADDRESS` with the relay to bind one IPv4 interface. The compatibility test binds it on loopback. For the native server, prioritize per-instance config and state, read-only shared game content, graceful round shutdown and rotation, and tick-time and bandwidth metrics. Build for Linux x86-64 first and keep the source portable to ARM64. The original i386 engine still needs an x86-compatible host.
+
+## Engineering milestones
+
+Estimates are cumulative elapsed time for one full-time engineer already familiar with OpenBF42. They assume operator-supplied content, representative stock clients for acceptance and reuse of the client’s recovered systems.
+
+| Milestone | Acceptance | Estimate from project start |
+| --- | --- | --- |
+| Operational base and radio pilot | Real stock and OpenBF42 clients finish a base round, rotate maps, and reconnect while the relay restarts. Repeat with a classic mod. | 1–2 weeks |
+| First native modded multiplayer round | Two OpenBF42 clients join one map, agree on mod/API/script identity, observe one server-owned scripted effect, and recover state after a late join. | 6–12 weeks |
+| Native base compatibility beta | Stock and OpenBF42 clients can deploy, drive, score, disconnect and rotate on selected base and classic-mod maps. Test loss, reconnects and a full server. | 3–6 months |
+| Broad native replacement | Representative expansions and mods, additional game modes, AI/co-op, sustained-load results, operations and regression coverage. | 9–18+ months |
+
+Use the symbol-bearing Linux i386 dedicated server as the behavior reference and the Windows dedicated server and retail clients as interoperability checks. Port the open source to modern CPUs. The first milestone reuses the legacy engine while native work proceeds. The largest uncertainty is accurate replication and timing across client versions and mods. Verify one full two-client round before narrowing the longer estimates.
+
+## Source and licenses
+
+The OpenBF42 runtime and portable game code use GPL-3.0-or-later. The radio code retains LuccaWulf’s MIT license. See [source revisions and third-party notices](THIRD_PARTY.md) and [LICENSE](LICENSE).
