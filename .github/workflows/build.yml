@@ -17,3 +17,19 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends libjavascriptcoregtk-4.1-dev libssl-dev
       - run: make -j2 test
+      - name: Package the verified binaries
+        run: |
+          package="$RUNNER_TEMP/openbf42-server"
+          mkdir -p "$package/bin" "$package/vendor/BF42Radio"
+          install -m 0755 bin/openbf42-server build/openbf42-headless build/bf42radiod "$package/bin/"
+          cp -R deploy "$package/"
+          cp README.md LICENSE THIRD_PARTY.md "$package/"
+          cp vendor/BF42Radio/LICENSE "$package/vendor/BF42Radio/"
+          echo "$GITHUB_SHA" > "$package/REVISION"
+          "$package/bin/openbf42-server" --help
+          tar -C "$RUNNER_TEMP" -czf "build/openbf42-server-$(uname -m).tar.gz" openbf42-server
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openbf42-server-${{ matrix.runner }}
+          path: build/openbf42-server-*.tar.gz
+          if-no-files-found: error

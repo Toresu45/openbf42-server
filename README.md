@@ -13,7 +13,7 @@ OpenBF42 is building a Linux-first dedicated server for Battlefield 1942. Today 
 
 ## Run a legacy instance
 
-On an x86 Linux host that supports 32-bit x86 executables, give the launcher an existing BF1942 Linux server installation containing `bf1942_lnxded.static`. Supply the original mods, server settings and map list in that installation. The checkout launcher works directly.
+On an x86 Linux host that supports 32-bit x86 executables, give the launcher an existing BF1942 Linux server installation containing `bf1942_lnxded.static`. The reference 1.61 ELF still requests the i386 loader (`/lib/ld-linux.so.2`), 32-bit glibc libraries and `libncurses.so.5` despite the filename. Provision those in the host or in a compatible x86 Linux userland. The native ARM64 tools can inspect content and run the relay. Supply the original mods, server settings and map list in the legacy instance. The checkout launcher works directly.
 
 ```sh
 bin/openbf42-server base /srv/openbf42/wake
@@ -32,6 +32,8 @@ make test
 sudo make install
 ```
 
+Successful [Linux builds](https://github.com/Toresu45/openbf42-server/actions/workflows/build.yml) also provide archives for x86-64 and ARM64 with binaries, example units and notices. Extract the artifact’s tarball and run the launcher from its `bin` directory. The packaged headless tool requires the Ubuntu 24.04 ABI, including the JavaScriptCoreGTK 4.1 and OpenSSL 3 runtime libraries.
+
 The tools install under `/usr/local/bin` by default. For packaging use `DESTDIR` and `PREFIX`. To build just the radio service, run `make radio` with a C compiler. Game files and music come from the operator and players.
 
 ## Check original content and mod scripts
@@ -49,7 +51,7 @@ Base round inspection skips the JavaScript manifest. The opt-in check reads only
 
 The script fingerprint uses SHA-256 over the ASCII prefix `openbf42-api 1\n` (ending in a newline), followed by each module’s filename and exact evaluated file bytes in manifest order. Each field starts with a four-byte big-endian length. V1 modules can combine gameplay and UI, so the fingerprint includes every declared module. A future join also needs the selected mod identity, simulation schema and game content checks.
 
-Local data checks loaded Wake and Stalingrad with five control points and 100 tickets per team using the loader’s default capacity of 16. DC Neo 0.8 returned a three-second lock rule from its existing gameplay script. Both the Desert Combat and Neo Wake inspections reported CON expression diagnostics on lines 1 and 36 of the selected control-point script. Matching initial totals alone cannot establish full mod parity.
+Local data checks loaded Wake and Stalingrad with five control points and 100 tickets per team using the loader’s default capacity of 16. Cassino (Road to Rome) initialized six control points and 50 Axis / 80 Allied tickets. Eagle’s Nest (Secret Weapons) initialized six control points and 100 tickets per team. DC Neo 0.8 returned a three-second lock rule from its existing gameplay script. Both the Desert Combat and Neo Wake inspections reported CON expression diagnostics on lines 1 and 36 of the selected control-point script. Matching initial totals alone cannot establish full mod parity.
 
 ## BF42Radio
 
