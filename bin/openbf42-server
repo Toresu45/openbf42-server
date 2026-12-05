@@ -11,9 +11,16 @@ case ${1:-} in
         fi
         cd -- "$1"
         shift
+        if [ ! -e ./bf1942_lnxded ]; then
+            ln -s bf1942_lnxded.static bf1942_lnxded || [ -e ./bf1942_lnxded ]
+        fi
         exec ./bf1942_lnxded.static "$@"
         ;;
-    round|mod|mod-digest|input-host)
+    prepare-neo)
+        shift
+        exec "$(dirname -- "$0")/prepare-neo" "$@"
+        ;;
+    round|mod|mod-digest|input-host|neo-equipment-con)
         bindir=$(dirname -- "$0")
         if [ -x "$bindir/openbf42-headless" ]; then
             exec "$bindir/openbf42-headless" "$@"
@@ -23,6 +30,8 @@ case ${1:-} in
     *)
         cat >&2 <<'HELP'
 Usage:
+  openbf42-server prepare-neo LINUX_INSTALL DATA_DIR NEW_INSTANCE [--map MAP] [--approved-content FILE]
+    See prepare-neo --help for bind, port and script approval options.
   openbf42-server base INSTALL_DIR [dedicated-server arguments...]
   openbf42-server round DATA_DIR MOD MAP [--extensions [--require-digest SHA256]]
   openbf42-server mod MOD_DIR [--require-digest SHA256] [HOOK [--string KEY VALUE | --number KEY VALUE]...]

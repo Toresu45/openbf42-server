@@ -22,7 +22,7 @@ jobs:
         run: |
           package="$RUNNER_TEMP/openbf42-server"
           mkdir -p "$package/bin" "$package/vendor/BF42Radio"
-          install -m 0755 bin/openbf42-server build/openbf42-headless build/bf42radiod "$package/bin/"
+          install -m 0755 bin/openbf42-server bin/prepare-neo build/openbf42-headless build/bf42radiod "$package/bin/"
           cp -R deploy "$package/"
           cp README.md LICENSE THIRD_PARTY.md "$package/"
           cp vendor/BF42Radio/LICENSE "$package/vendor/BF42Radio/"

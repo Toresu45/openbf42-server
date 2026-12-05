@@ -56,6 +56,14 @@ class Host(unittest.TestCase):
         self.assertIn('command="accelerateAt"', result.stdout)
         self.assertIn("x=5.5", result.stdout)
 
+    def test_presentation_and_simulation_hooks_can_share_a_module(self):
+        (self.ext / "rules.js").write_text(
+            '({vehiclePresentation(){throw "rendered on server"},'
+            'weaponLock(){return [{op:"reticleLock",seconds:3}]}})')
+        result = run("mod", self.mod, "weaponLock")
+        self.assertIn('command="reticleLock" seconds=3', result.stdout)
+        self.assertNotIn("vehiclePresentation", result.stdout)
+
     def test_digest_covers_loaded_bytes_and_order_but_excludes_art(self):
         (self.ext / "ui.js").write_text("({hudDraw(){return []}})")
         digests = []

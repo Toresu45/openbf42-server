@@ -4,6 +4,7 @@ OpenBF42 is building a Linux-first dedicated server for Battlefield 1942. Today 
 
 | Entry point | Current behavior |
 | --- | --- |
+| `prepare-neo` | Creates a Linux BF1942 instance with DC Neo Conquest maps and a matching client equipment archive for the classic engine. |
 | `base` | Starts the operator’s installed Linux dedicated server. That process owns the game socket, original mods, admission, simulation and map rotation. |
 | `bf42radiod` | Optional BF42Radio v9 service for players with a compatible radio client. Runs independently of either engine and can be restarted during a game. |
 | `round` | Opens original archives, resolves the selected mod and its dependencies, runs the Conquest setup scripts with the dedicated-server role, and prints opening tickets and control-point count. Exits after setup. |
@@ -37,6 +38,30 @@ The native host accepts up to three samples per body, matching the published Ope
 The host advances on a monotonic 30 Hz clock. Eight pending sequence slots per peer allow for jitter and reordering. During a gap the server releases controls. Following an outage, elapsed neutral ticks can retire missing sequence numbers. An input burst cannot accelerate the player. On a timing stall the host drops missed scheduling deadlines. These are native scheduling choices; their gameplay tolerances still need real-client playtests.
 
 A connected tester receives `action TICK SEQUENCE AXIS0 ... AXIS5 BUTTONS` for each consumed action and `neutral TICK` on transition to neutral. The axes use the original server conversion in hundredths. Replies describe only that connection. Disconnecting discards its pending input. Up to 32 local peers are serviced with bounded per-tick reads and bounded output buffers. On disconnect, stderr records aggregate input counts and a reason, without recording player controls. No player penalties are assigned by this test host.
+
+## Run the DC Neo Conquest playtest server
+
+The Linux 1.61 dedicated process starts both Desert Shield maps and advertises a 32-slot Neo Conquest game. OpenBF42 build 229 currently receives disconnect code `0x1b` before deployment on Neo. The same client completed two infantry lives on stock Wake. Local Neo co-op on the Mac exercised mortar pickup and redeployment. A dedicated Neo round with two players, a capture and a map change still needs verification.
+
+Use an x86 Linux machine with 32-bit ELF support for the dedicated game process. Instance preparation also runs on macOS and ARM64 Linux. Supply a BF1942 1.61 dedicated distribution, DC 0.7, DC Final, and DC Neo 0.8. The data directory should contain `Mods/DesertCombat`, `Mods/DC_Final`, and `Mods/DC_Neo`. Use your installed map importer first if you want the separate Desert Shield Huey map.
+
+```sh
+bin/openbf42-server prepare-neo /srv/bf1942-1.61 /srv/battlefield/Data /srv/openbf42/neo \
+    --map DC_DesertShield --map DC_Neo_DesertShield_Huey
+/srv/openbf42/neo/start-neo
+```
+
+Omit the second `--map` for a standard Desert Shield rotation. Build the tools with `make` or use the packaged Linux binaries. The output directory must be new. Preparation copies the dedicated base data and DC dependency archives, checks each selected map, and writes the map rotation. With `--require-digest SHA256`, an operator can pin the approved mod scripts.
+
+If you have the Desert Combat 0.7 and DC Final Linux server distributions, pass `--dedicated-mods DIRECTORY` pointing to the parent of their extracted `desertcombat` and `dc_final` folders. Using those archives reduced the local two-map installation from 2.0 GiB to 575 MiB. Players use the full client mod distributions. The game executable and all generated game assets stay in the operator's private installation.
+
+The default preserves the operator's content policy. Supply `--approved-content /path/to/contentCrc32.con` to enable BF1942's policy 2 and install trusted DC Neo Conquest records for every map in the rotation. Generate those records from the matching private client data using the procedure in the dedicated distribution's content-check readme. The local playtest reproduced the shipped Wake and Stalingrad reference values offline and tested both Neo maps with policy 2. The executable-checksum rejection persisted.
+
+Each player needs BF1942, the three matching DC mods, and the same generated maps. Copy the generated `objects.rfa` into the player's private `Data/Mods/DC_Neo/Archives/` directory. If you selected the Huey map, also copy its prepared RFA to the corresponding `Archives/Bf1942/Levels/` directory. The preparer prints the relative map path and equipment SHA-256. It supplies the classic base-game archive metadata for the equipment and the 0.8 importer's private Huey map. Use a clean Neo 0.8 overlay during preparation.
+
+For a join test, activate Desert Combat Neo, open Multiplayer, and connect directly to the host's IPv4 address and game port (UDP 14567 by default). The instance uses LAN mode by default and accepts `--bind`, `--port`, and `--internet` at preparation. Settings live under `mods/bf1942/settings`.
+
+The classic engine owns joins, actors, combat, flags and tickets. The preparer evaluates Neo's `equipmentTemplates` hook, translates the mounted mortar launch speed and the projectile's gravity, lifetime and end-effect flags to original engine declarations, and writes a private RFA for both peers. Neo's published rules produce a launch speed of 61, a gravity modifier of 0.6 and a ten-second shell lifetime. Native server-side enforcement of timed missile locks, homing, pickup/redeployment and scripted flight requires live gameplay hooks. Players on the classic host receive the engine's own behavior for those mechanics. This mode uses the legacy engine's content checks. The native 30 Hz input policy belongs to the separate input host.
 
 ## Run a legacy instance
 

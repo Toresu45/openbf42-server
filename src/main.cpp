@@ -3,6 +3,7 @@
 #include "game_mods.hpp"
 #include "input_host.hpp"
 #include "mod_extension.hpp"
+#include "neo_equipment.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -110,6 +111,17 @@ int main(int argc, char** argv) try {
     else if (command == "mod") inspectMod(argc, argv);
     else if (command == "mod-digest" && argc == 3)
         std::cout << ModExtensionRuntime::inspectDigest(argv[2]) << '\n';
+    else if (command == "neo-equipment-con" && (argc == 3 || argc == 5)) {
+        std::optional<std::string> approval;
+        if (argc == 5) {
+            if (std::string(argv[3]) != "--require-digest") throw std::invalid_argument("Expected --require-digest SHA256");
+            approval = digestArgument(argv[4]);
+        }
+        auto game = GameModCatalog::discover(argv[2]).activate("DC_Neo");
+        auto mod = ModExtensionRuntime::load(game.mod().directory, approval);
+        if (!mod) throw std::runtime_error("DC_Neo has no extension manifest");
+        std::cout << neoEquipmentSource(game, *mod);
+    }
     else if (command == "input-host" && argc == 2) bf::net::runInputHost();
     else throw std::invalid_argument("See openbf42-server --help for the supported commands.");
     return 0;

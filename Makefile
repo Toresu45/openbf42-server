@@ -2,7 +2,7 @@ PREFIX ?= /usr/local
 CPPFLAGS += -Isrc -Ivendor/minilzo
 CXXFLAGS ?= -O2
 CFLAGS ?= -O2
-CORE := ai_startup conquest game_mods mod_extension rfa vfs network_bitstream player_input input_host main
+CORE := ai_startup conquest game_mods mod_extension rfa vfs network_bitstream player_input input_host neo_equipment main
 OBJECTS := $(addprefix build/,$(addsuffix .o,$(CORE)))
 
 ifeq ($(shell uname -s),Darwin)
@@ -46,6 +46,6 @@ test: all build/test-player-input
 
 install: all
 	install -d "$(DESTDIR)$(PREFIX)/bin"
-	install -m 0755 bin/openbf42-server build/openbf42-headless build/bf42radiod "$(DESTDIR)$(PREFIX)/bin/"
+	install -m 0755 bin/openbf42-server bin/prepare-neo build/openbf42-headless build/bf42radiod "$(DESTDIR)$(PREFIX)/bin/"
 
 -include $(OBJECTS:.o=.d) build/minilzo.d
